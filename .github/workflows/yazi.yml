@@ -1,0 +1,43 @@
+name: yazi
+on:
+  schedule:
+    - cron: '7,37 4-20 * * *'   # Türkiye saatiyle 07-23 arası, yarım saatte bir
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: yazi
+jobs:
+  yazi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERITABANI: https://ktal-db-default-rtdb.europe-west1.firebasedatabase.app
+      HF_HOME: ${{ github.workspace }}/hf
+    steps:
+      - uses: actions/checkout@v4
+      - id: bak
+        shell: bash
+        run: |
+          set -eo pipefail
+          python3 yeni.py --bak | tee sayi.txt
+          echo "sayi=$(grep -oE '[0-9]+$' sayi.txt)" >> "$GITHUB_OUTPUT"
+      - if: steps.bak.outputs.sayi != '0'
+        uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - if: steps.bak.outputs.sayi != '0'
+        uses: actions/cache@v4
+        with:
+          path: |
+            hf
+            model
+          key: model-1
+      - if: steps.bak.outputs.sayi != '0'
+        env:
+          YAZICI_ANAHTARI: ${{ secrets.YAZICI_ANAHTARI }}
+        run: |
+          H=https://huggingface.co/csukuangfj; mkdir -p model
+          [ -f model/bolme.onnx ] || curl -sSL --fail -o model/bolme.onnx $H/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx
+          [ -f model/ses.onnx ] || curl -sSL --fail -o model/ses.onnx $H/speaker-embedding-models/resolve/main/wespeaker_en_voxceleb_resnet34_LM.onnx
+          sha256sum -c model.sha256
+          pip install -q -r gereken.txt
+          python yeni.py
